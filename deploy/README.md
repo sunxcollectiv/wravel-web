@@ -6,6 +6,7 @@ Server setup only. To run the site locally, see the [main README](../README.md).
 - [Deploying a new version](#deploying-a-new-version) (and rolling back)
 - [Automatic deploys](#automatic-deploys): GitHub Actions runs `deploy.sh` on every push to `main`
 - [Changing the nginx site](#changing-the-nginx-site)
+- [Troubleshooting](#troubleshooting): nginx 403/404/500s after a deploy
 - [API access (CORS)](#api-access-cors): what wravel-server needs before the site calls it
 
 Files: [`deploy.sh`](deploy.sh) · [`nginx.conf`](nginx.conf) · [`deploy.yml`](../.github/workflows/deploy.yml) · [`Dockerfile`](../Dockerfile) · [`.dockerignore`](../.dockerignore)
@@ -113,6 +114,10 @@ ln -sfn releases/<older> current.new && mv -T current.new current
 
 nginx needs no reload for either.
 
+A rollback lasts until the next deploy, which publishes `main` again. To keep
+an older version live, revert the change on GitHub and merge the revert; it
+deploys like any other change.
+
 ## Automatic deploys
 
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs
@@ -136,64 +141,75 @@ git -C /srv/apps/wravel-web checkout main
 
 ### 2. Server: a key that only runs deploy.sh
 
-Make a key pair on your own machine, not the server:
+On the server, as the user that owns `/srv/apps/wravel-web` (it must be in the
+`docker` group, since `deploy.sh` builds in Docker), generate a key used for
+nothing else and allow it to run only `deploy.sh`:
 
 ```bash
-ssh-keygen -t ed25519 -N '' -C 'wravel-web deploy' -f wravel-web-deploy
-```
-
-On the server, add the public key (`wravel-web-deploy.pub`) to the deploy
-user's `~/.ssh/authorized_keys`, as one line with a forced command in front.
-The user is whoever owns `/srv/apps/wravel-web`; it needs to be in the `docker`
-group, since `deploy.sh` builds in Docker.
-
-```
-command="/srv/apps/wravel-web/deploy/deploy.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... wravel-web deploy
+ssh-keygen -t ed25519 -N '' -C 'github-actions wravel-web' -f ~/deploy_key
+echo "command=\"/srv/apps/wravel-web/deploy/deploy.sh\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty $(cat ~/deploy_key.pub)" >> ~/.ssh/authorized_keys
+cat ~/deploy_key               # paste into DEPLOY_SSH_KEY_PROD (step 3), then:
+rm ~/deploy_key ~/deploy_key.pub
 ```
 
 Whatever a client holding this key asks for, sshd runs `deploy.sh` instead, and
-nothing else. It matters because the repository is public: the key sits in
-GitHub, and this keeps a leak of it from being a shell on the server.
+nothing else. It matters because the repository is public and the key sits in
+GitHub: a leak of it is a redeploy, not a shell on the server. A forced command
+applies to one key, so this is a different key from wravel-server's and
+wravel-manage's even on a shared host. The checkout's `git pull` also runs as
+this user; the repository is public, so it needs no credentials for that.
 
-Then record the server's host key, which the workflow pins:
+Then, from your own machine, record the server's host key, which the workflow
+pins:
 
 ```bash
 ssh-keyscan -t ed25519 <server-host>
 ```
 
-### 3. GitHub: secrets on the `production` environment
+### 3. GitHub: repository secrets
 
-Four secrets, on an environment called `production` (the workflow creates the
-environment the first time it runs, or make it under Settings → Environments):
+Four repository secrets (Settings → Secrets and variables → Actions), named
+like wravel-server's and wravel-manage's. The `_PROD` suffix leaves room for a
+staging job with `_STAGING` ones.
 
-| Secret               | Value                                                  |
-| -------------------- | ------------------------------------------------------ |
-| `DEPLOY_HOST`        | The server's hostname or IP                            |
-| `DEPLOY_USER`        | The deploy user from step 2                            |
-| `DEPLOY_SSH_KEY`     | Contents of the private key file `wravel-web-deploy`   |
-| `DEPLOY_KNOWN_HOSTS` | The `ssh-keyscan` line from step 2                     |
+| Secret                    | Value                                                     |
+| ------------------------- | --------------------------------------------------------- |
+| `DEPLOY_SSH_KEY_PROD`     | The private key from step 2                               |
+| `DEPLOY_KNOWN_HOSTS_PROD` | The `ssh-keyscan` line, so CI refuses any other host key  |
+| `DEPLOY_HOST_PROD`        | The server's hostname or IP                               |
+| `DEPLOY_USER_PROD`        | The user whose `authorized_keys` holds the key            |
 
-With the `gh` CLI, from the checkout:
+Paste the private key in on that settings page: it spans several lines, which
+`gh secret set`'s prompt does not take. The other three can be set with the `gh`
+CLI from your own machine (it prompts for the host and user):
 
 ```bash
-gh api -X PUT repos/sunxcollectiv/wravel-web/environments/production >/dev/null
-gh secret set DEPLOY_HOST --env production
-gh secret set DEPLOY_USER --env production
-gh secret set DEPLOY_SSH_KEY --env production < wravel-web-deploy
-ssh-keyscan -t ed25519 <server-host> | gh secret set DEPLOY_KNOWN_HOSTS --env production
-rm wravel-web-deploy wravel-web-deploy.pub
+ssh-keyscan -t ed25519 <server-host> | gh secret set DEPLOY_KNOWN_HOSTS_PROD -R sunxcollectiv/wravel-web
+gh secret set DEPLOY_HOST_PROD -R sunxcollectiv/wravel-web
+gh secret set DEPLOY_USER_PROD -R sunxcollectiv/wravel-web
 ```
 
 The hostname and user are secrets rather than variables only so the log of a
-public repository masks them. Delete the local key files once they are in
-GitHub; it is the only copy that should exist.
+public repository masks them. If the site shares wravel-server's host, the host,
+user and known-hosts values are the same as in that repository; the key is not.
 
 ### 4. Try it
 
 Actions → Deploy → Run workflow, or merge something into `main`. The log ends
-with `live: build/current -> releases/<time>-<commit>`. A second server, for
-staging, gets its own environment and job in the workflow, with its checkout on
-the staging branch.
+with `live: build/current -> releases/<time>-<commit>`. If it fails instead:
+
+- `Permission denied (publickey)`: the key in `DEPLOY_SSH_KEY_PROD` is not in
+  `DEPLOY_USER_PROD`'s `authorized_keys`, or the user is wrong.
+- `Host key verification failed`: `DEPLOY_KNOWN_HOSTS_PROD` is empty or for
+  another host; redo the `ssh-keyscan`.
+- `Not possible to fast-forward`: the checkout on the server has commits or
+  edits of its own. It is not a place to make changes; put it back with
+  `git -C /srv/apps/wravel-web reset --hard origin/main`.
+- Anything from `docker build`: the build itself failed, and the live release
+  is untouched. It builds the same as `npm run build` locally.
+
+A second server, for staging, gets its own `_STAGING` secrets and job in the
+workflow, with its checkout on the staging branch.
 
 ## Changing the nginx site
 
@@ -201,6 +217,35 @@ The live site file is a copy that certbot has edited, so a change to
 [`nginx.conf`](nginx.conf) here does not reach it. Make the same change in
 `/etc/nginx/sites-available/wravel-web` by hand, then
 `sudo nginx -t && sudo systemctl reload nginx`.
+
+## Troubleshooting
+
+nginx logs the reason for every error:
+
+```bash
+sudo tail -n 30 /var/log/nginx/error.log
+```
+
+| Error log says | Cause | Fix |
+|---|---|---|
+| `stat() ".../build/current/index.html" failed (13: Permission denied)` | nginx (`www-data`) cannot pass through a directory on the way to the build | See below |
+| `open() ".../build/current/index.html" failed (2: No such file or directory)` | No release is live yet, or `build/current` points at one that was pruned | Run [`deploy.sh`](deploy.sh) |
+| `rewrite or internal redirection cycle while internally redirecting to "/index.html"` | The live site file still has `try_files $uri /index.html;` without the `=404` | Add `=404` as in [`nginx.conf`](nginx.conf) (see [Changing the nginx site](#changing-the-nginx-site)); the real cause is one of the rows above |
+
+For a permission error, `namei` shows each directory on the path. Every one
+needs `x` for others (the last character of its mode):
+
+```bash
+namei -l /srv/apps/wravel-web/build/current/index.html
+```
+
+```bash
+sudo chmod o+x /srv/apps /srv/apps/wravel-web
+```
+
+`o+x` lets nginx pass through without listing the directory. `deploy.sh` makes
+`build/` and each release readable itself, and stops before publishing if a
+directory above the checkout would block nginx, so this only comes up once.
 
 ## API access (CORS)
 

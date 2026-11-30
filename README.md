@@ -73,6 +73,7 @@ any of it to run the site locally.
 
 - [First-time setup](deploy/README.md#first-time): clone, store URLs, [nginx](deploy/README.md#3-nginx-site-http), [HTTPS with certbot](deploy/README.md#4-https)
 - [Deploying a new version](deploy/README.md#deploying-a-new-version) and rolling back; merging into `main` [deploys by itself](deploy/README.md#automatic-deploys)
+- [Troubleshooting](deploy/README.md#troubleshooting): nginx errors after a deploy, and what fixes them
 - Files: [`deploy/deploy.sh`](deploy/deploy.sh) · [`deploy/nginx.conf`](deploy/nginx.conf) · [`Dockerfile`](Dockerfile) · [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
 
 ## Layout

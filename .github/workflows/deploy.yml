@@ -19,18 +19,17 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Secrets live on this GitHub environment, not the repository, so later a
-    # staging job can have its own set, and required reviewers can be added.
-    environment: production
     # The Docker build on the server takes a few minutes the first time.
     timeout-minutes: 20
     steps:
       - name: Run deploy.sh on the server
+        # Repository secrets, named like wravel-server's and wravel-manage's.
+        # The _PROD suffix leaves room for a staging job with _STAGING ones.
         env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
-          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY_PROD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS_PROD }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST_PROD }}
+          SSH_USER: ${{ secrets.DEPLOY_USER_PROD }}
         run: |
           mkdir -p -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
@@ -40,7 +39,7 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The key's authorized_keys line on the server forces deploy.sh as
           # the command (deploy/README.md), so this key can run nothing else.
-          ssh -i ~/.ssh/deploy_key \
-              -o StrictHostKeyChecking=yes \
+          # BatchMode: fail at once rather than wait for a password prompt.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
               -o ServerAliveInterval=30 \
               "$SSH_USER@$SSH_HOST" /srv/apps/wravel-web/deploy/deploy.sh

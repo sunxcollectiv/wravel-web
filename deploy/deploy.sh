@@ -44,6 +44,21 @@ if [[ ! -f "$staging/index.html" ]]; then
     exit 1
 fi
 
+# nginx reads the files as another user (www-data), so the release has to be
+# readable by everyone and every directory on the way to it passable. Docker's
+# output and directories made under a strict umask are not, and nginx answers
+# 500 ("stat() ... failed (13: Permission denied)", then a redirection cycle).
+chmod -R a+rX "$staging"
+chmod a+x build build/releases
+dir="$PWD"
+while [[ "$dir" != / ]]; do
+    if [[ "$(stat -c %A "$dir")" != *[xt] ]]; then
+        echo "nginx cannot pass through $dir; run: sudo chmod o+x '$dir'" >&2
+        exit 1
+    fi
+    dir="$(dirname "$dir")"
+done
+
 mv "$staging" "$release"
 
 # Atomic swap: build a new symlink beside the old one, then rename over it.
