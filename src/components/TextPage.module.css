@@ -39,7 +39,8 @@
   color: var(--color-foreground);
 }
 
-.prose ul {
+.prose ul,
+.prose ol {
   margin: 0;
   padding-left: 1.25em;
 }

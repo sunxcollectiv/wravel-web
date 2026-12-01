@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { Chrome } from "./chrome";
+import { DeleteAccount } from "./pages/delete-account/DeleteAccount";
 import { Landing } from "./pages/landing/Landing";
 import { NotFound } from "./pages/NotFound";
 import { Privacy } from "./pages/privacy/Privacy";
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Landing /> },
       { path: "support", element: <Support /> },
       { path: "privacy", element: <Privacy /> },
+      { path: "delete-account", element: <DeleteAccount /> },
       { path: "*", element: <NotFound /> },
     ],
   },
