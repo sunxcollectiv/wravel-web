@@ -101,7 +101,8 @@ Merging into `main` does this by itself ([Automatic deploys](#automatic-deploys)
 /srv/apps/wravel-web/deploy/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) fast-forwards the checkout to its upstream branch, builds in Docker (`node`
+[`deploy.sh`](deploy.sh) fast-forwards the checkout to its upstream branch (restarting
+itself if that changed `deploy.sh`), builds in Docker (`node`
 image, so the host needs no Node), writes the files to
 `build/releases/<time>-<commit>`, then repoints `build/current` with one atomic
 rename. It keeps the last five releases. To roll back, point `current` at an

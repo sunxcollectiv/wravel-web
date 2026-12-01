@@ -20,7 +20,15 @@ KEEP=5
 
 # --ff-only: the server checkout is not a place to make edits, and if it has
 # diverged from origin this stops rather than quietly merging.
+script_before="$(git rev-parse HEAD:deploy/deploy.sh)"
 git pull --ff-only --quiet
+# bash keeps running the version it started with, so a pull that changes this
+# script would otherwise only take effect on the next deploy. Start over with
+# the new one instead; its own pull finds nothing new and carries on.
+if [[ "$(git rev-parse HEAD:deploy/deploy.sh)" != "$script_before" ]]; then
+    echo "deploy.sh changed in this pull; restarting with the new version"
+    exec ./deploy/deploy.sh "$@"
+fi
 sha="$(git rev-parse --short HEAD)"
 echo "deploying $sha: $(git log -1 --pretty=%s)"
 
