@@ -8,8 +8,9 @@
 # Builds the static files in Docker (the host needs no Node), writes them to
 # build/releases/<time>-<commit>, then swaps build/current to point there. nginx
 # serves build/current, so the switch is a single rename and a page never sees
-# half a release. Nothing here assumes a human is watching, so a CI job can
-# later run it over ssh unchanged.
+# half a release. Nothing here assumes a human is watching: GitHub Actions runs it
+# over ssh on every push to main (.github/workflows/deploy.yml), and it can
+# still be run by hand.
 
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -42,6 +43,21 @@ if [[ ! -f "$staging/index.html" ]]; then
     echo "build produced no index.html; leaving the live release alone" >&2
     exit 1
 fi
+
+# nginx reads the files as another user (www-data), so the release has to be
+# readable by everyone and every directory on the way to it passable. Docker's
+# output and directories made under a strict umask are not, and nginx answers
+# 500 ("stat() ... failed (13: Permission denied)", then a redirection cycle).
+chmod -R a+rX "$staging"
+chmod a+x build build/releases
+dir="$PWD"
+while [[ "$dir" != / ]]; do
+    if [[ "$(stat -c %A "$dir")" != *[xt] ]]; then
+        echo "nginx cannot pass through $dir; run: sudo chmod o+x '$dir'" >&2
+        exit 1
+    fi
+    dir="$(dirname "$dir")"
+done
 
 mv "$staging" "$release"
 
