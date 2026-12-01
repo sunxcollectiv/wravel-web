@@ -126,8 +126,8 @@ deploys like any other change.
 merged pull request is live a few minutes later. It is the same script as
 deploying by hand, so the Actions log shows the same output, and a failed build
 leaves the live release alone. "Run workflow" in the Actions tab redeploys
-without a new commit. Pull requests are linted and built first by
-[`ci.yml`](../.github/workflows/ci.yml), so what reaches `main` already builds.
+without a new commit. The same workflow lints and builds first, on pull requests
+too, and a deploy only starts once that passes.
 The one-time setup below gives GitHub a key that can do one thing on the
 server: run `deploy.sh`.
 
