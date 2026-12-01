@@ -25,8 +25,8 @@ Locally wravel-web serves on port **4630**: the dev server and `npm run preview`
 | `npm run lint`    | Lint with oxlint                             |
 
 Pull requests run `npm run lint` and `npm run build` in GitHub Actions
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), so a change that does not
-build is caught on the PR, before it is merged and deployed.
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)), so a change that does not
+build is caught on the PR. A merge to `main` runs them again, then deploys if they pass.
 
 ### Building without Node
 

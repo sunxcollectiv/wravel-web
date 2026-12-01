@@ -1,24 +1,47 @@
-# Deploys production whenever main changes: runs deploy/deploy.sh on the server
-# over ssh, exactly what deploying by hand does. The one-time setup (deploy
-# user, ssh key, secrets) is in deploy/README.md, "Automatic deploys".
+# Lints and builds every pull request, and deploys production whenever main
+# changes: once the same check passes, runs deploy/deploy.sh on the server over
+# ssh, exactly what deploying by hand does. The one-time setup (deploy user, ssh
+# key, secrets) is in deploy/README.md, "Automatic deploys".
 name: Deploy
 
 on:
   push:
     branches: [main]
+  pull_request:
   # "Run workflow" in the Actions tab, to redeploy without a new commit.
   workflow_dispatch:
 
-# One deploy at a time. Two deploy.sh runs would trip over each other (each
-# clears build/releases/*.tmp), and a merge that lands mid-deploy should queue
-# and then deploy, not be dropped, hence no cancel-in-progress.
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  # Same Node major as the Dockerfile, so what passes here is what deploy.sh
+  # builds.
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A new push to the same PR supersedes the check of the old one. Runs on
+    # main each get their own group: cancelling one would skip its deploy.
+    concurrency:
+      group: check-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # One deploy at a time. Two deploy.sh runs would trip over each other (each
+    # clears build/releases/*.tmp), and a merge that lands mid-deploy should
+    # queue and then deploy, not be dropped, hence no cancel-in-progress.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     # The Docker build on the server takes a few minutes the first time.
     timeout-minutes: 20
     steps:

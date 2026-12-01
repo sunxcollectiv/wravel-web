@@ -101,7 +101,8 @@ Merging into `main` does this by itself ([Automatic deploys](#automatic-deploys)
 /srv/apps/wravel-web/deploy/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) fast-forwards the checkout to its upstream branch, builds in Docker (`node`
+[`deploy.sh`](deploy.sh) fast-forwards the checkout to its upstream branch (restarting
+itself if that changed `deploy.sh`), builds in Docker (`node`
 image, so the host needs no Node), writes the files to
 `build/releases/<time>-<commit>`, then repoints `build/current` with one atomic
 rename. It keeps the last five releases. To roll back, point `current` at an
@@ -125,8 +126,8 @@ deploys like any other change.
 merged pull request is live a few minutes later. It is the same script as
 deploying by hand, so the Actions log shows the same output, and a failed build
 leaves the live release alone. "Run workflow" in the Actions tab redeploys
-without a new commit. Pull requests are linted and built first by
-[`ci.yml`](../.github/workflows/ci.yml), so what reaches `main` already builds.
+without a new commit. The same workflow lints and builds first, on pull requests
+too, and a deploy only starts once that passes.
 The one-time setup below gives GitHub a key that can do one thing on the
 server: run `deploy.sh`.
 
