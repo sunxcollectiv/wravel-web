@@ -202,9 +202,11 @@ with `live: build/current -> releases/<time>-<commit>`. If it fails instead:
   `DEPLOY_USER_PROD`'s `authorized_keys`, or the user is wrong.
 - `Host key verification failed`: `DEPLOY_KNOWN_HOSTS_PROD` is empty or for
   another host; redo the `ssh-keyscan`.
-- `Not possible to fast-forward`: the checkout on the server has commits or
-  edits of its own. It is not a place to make changes; put it back with
-  `git -C /srv/apps/wravel-web reset --hard origin/main`.
+- `Not possible to fast-forward`, or `Your local changes to the following files
+  would be overwritten by merge`: the checkout on the server has commits (the
+  first) or uncommitted edits (the second) of its own. It is not a place to make
+  changes; `git -C /srv/apps/wravel-web reset --hard origin/main` discards them
+  and puts it back.
 - Anything from `docker build`: the build itself failed, and the live release
   is untouched. It builds the same as `npm run build` locally.
 
